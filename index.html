@@ -3,660 +3,476 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>NEON CLASH • Puzzle Fighter</title>
+    <title>NEON TETRIS CLASH</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
-        body {
-            margin: 0;
-            background: #0a001f;
-            color: #0ff;
-            font-family: 'Press Start 2P', sans-serif;
-            overflow: hidden;
-            touch-action: manipulation;
-        }
-        #game {
-            display: flex;
-            flex-direction: column;
-            height: 100vh;
-            max-width: 500px;
-            margin: 0 auto;
-            background: linear-gradient(#0a001f, #1a0033);
-        }
-        #header {
-            background: #110033;
-            padding: 8px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 11px;
-            border-bottom: 3px solid #0ff;
-        }
-        .fighter {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .portrait {
-            font-size: 42px;
-            filter: drop-shadow(0 0 8px currentColor);
-        }
-        .health-bar {
-            width: 110px;
-            height: 14px;
-            background: #000;
-            border: 2px solid #0ff;
-            position: relative;
-        }
-        .health {
-            height: 100%;
-            background: linear-gradient(#0f0, #0ff);
-            transition: width 0.3s;
-        }
-        canvas {
-            background: #110022;
-            image-rendering: pixelated;
-            flex: 1;
-            width: 100%;
-        }
-        #controls {
-            background: #110033;
-            padding: 12px;
-            display: flex;
-            justify-content: space-around;
-            gap: 10px;
-        }
-        button {
-            background: #ff00aa;
-            color: #fff;
-            border: none;
-            padding: 12px 20px;
-            font-family: inherit;
-            font-size: 13px;
-            cursor: pointer;
-            box-shadow: 0 0 10px #f0f;
-        }
-        #character-select {
-            position: absolute;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(10, 0, 31, 0.95);
-            display: none;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            z-index: 100;
-            padding: 20px;
-        }
-        .char-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 20px;
-            width: 100%;
-            max-width: 420px;
-        }
-        .char-card {
-            background: #220055;
-            border: 4px solid #0ff;
-            padding: 15px;
-            text-align: center;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .char-card:hover, .char-card.selected {
-            border-color: #ff00aa;
-            transform: scale(1.08);
-        }
-        .particle {
-            position: absolute;
-            pointer-events: none;
-            font-size: 24px;
-            animation: attackAnim 800ms forwards;
-        }
-        @keyframes attackAnim {
-            0% { transform: translate(0, 0); opacity: 1; }
-            100% { transform: translate(120px, -40px); opacity: 0; }
-        }
-        .log {
-            position: absolute;
-            bottom: 80px;
-            left: 10px;
-            right: 10px;
-            background: rgba(0,0,0,0.7);
-            color: #ff0;
-            padding: 6px;
-            font-size: 11px;
-            max-height: 80px;
-            overflow: hidden;
-            pointer-events: none;
-        }
+        :root { --neon: #0ff; }
+        body { margin:0; background:#0a001f; color:#0ff; font-family:'Press Start 2P', sans-serif; overflow:hidden; touch-action: none; }
+        #app { display:flex; flex-direction:column; height:100vh; max-width:520px; margin:0 auto; background:linear-gradient(#0a001f,#1a0033); }
+        #arena { display:flex; justify-content:space-between; align-items:center; padding:10px 15px; background:#110033; border-bottom:4px solid #ff00aa; }
+        .fighter { display:flex; align-items:center; gap:10px; }
+        .portrait { font-size:48px; filter:drop-shadow(0 0 12px currentColor); }
+        .health-bar { width:130px; height:18px; background:#111; border:3px solid #0ff; position:relative; overflow:hidden; }
+        .health { height:100%; background:linear-gradient(#0f0,#0ff); transition:width 0.3s linear; box-shadow:0 0 10px #0ff; }
+        #board-container { position:relative; flex:1; display:flex; justify-content:center; align-items:center; background:#0f0a1f; padding:10px; }
+        canvas { image-rendering:pixelated; box-shadow:0 0 30px #ff00aa; }
+        .side-panel { width:90px; text-align:center; font-size:11px; }
+        #hud { padding:8px 15px; display:flex; justify-content:space-between; background:#110033; font-size:13px; }
+        button { background:#ff00aa; color:#fff; border:none; padding:12px 18px; font-family:inherit; font-size:13px; cursor:pointer; margin:4px; box-shadow:0 0 15px #f0f; }
+        .modal { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(10,0,31,0.95); display:none; flex-direction:column; justify-content:center; align-items:center; z-index:999; padding:20px; }
+        .modal-content { background:#220055; border:4px solid #0ff; padding:25px; max-width:420px; text-align:center; }
+        .particle { position:absolute; pointer-events:none; font-size:28px; animation:pop 700ms forwards; }
+        @keyframes pop { 0%{transform:scale(1); opacity:1;} 100%{transform:scale(3); opacity:0;} }
     </style>
 </head>
 <body>
-    <div id="game">
-        <!-- Header with fighters -->
-        <div id="header">
-            <!-- Player -->
+    <div id="app">
+        <div id="arena">
             <div class="fighter" style="color:#0ff">
                 <div class="portrait" id="player-portrait">⚔️</div>
                 <div>
-                    <div id="player-name" style="font-size:14px">NEON KNIGHT</div>
-                    <div class="health-bar"><div class="health" id="player-health" style="width:100%"></div></div>
+                    <div id="player-name" style="font-size:15px">NEON KNIGHT</div>
+                    <div class="health-bar"><div id="player-hp" class="health" style="width:100%"></div></div>
                 </div>
             </div>
-
-            <div style="text-align:center">
-                <div style="font-size:18px;color:#ff0">VS</div>
-                <div id="round" style="font-size:10px">ROUND 1</div>
-            </div>
-
-            <!-- Opponent -->
+            <div style="color:#ff0;font-size:18px">VS</div>
             <div class="fighter" style="color:#f0f">
                 <div>
-                    <div id="opp-name" style="font-size:14px;text-align:right">CYBER DRAGON</div>
-                    <div class="health-bar"><div class="health" id="opp-health" style="width:100%"></div></div>
+                    <div id="opp-name" style="font-size:15px;text-align:right">CYBER DRAGON</div>
+                    <div class="health-bar"><div id="opp-hp" class="health" style="width:100%"></div></div>
                 </div>
                 <div class="portrait" id="opp-portrait">🐉</div>
             </div>
         </div>
 
-        <canvas id="canvas" width="360" height="480"></canvas>
-
-        <div id="controls">
-            <button onclick="showCharacterSelect()">CHANGE FIGHTER</button>
-            <button onclick="startNewRound()">NEW ROUND</button>
-            <button onclick="shareVictory()">SHARE FIGHT</button>
+        <div id="board-container">
+            <canvas id="canvas" width="240" height="480"></canvas>
+            <div class="side-panel" style="margin-left:15px">
+                NEXT<br><canvas id="next-canvas" width="80" height="80"></canvas>
+            </div>
+            <div class="side-panel" style="margin-right:15px">
+                HOLD<br><canvas id="hold-canvas" width="80" height="80"></canvas>
+            </div>
         </div>
 
-        <!-- Log -->
-        <div class="log" id="log"></div>
+        <div id="hud">
+            <div>SCORE <span id="score">0</span></div>
+            <div>LVL <span id="level">1</span></div>
+            <div>COMBO <span id="combo">0</span>x</div>
+            <div>LINES <span id="lines">0</span></div>
+        </div>
+
+        <div style="padding:12px;background:#110033;display:flex;flex-wrap:wrap;justify-content:center;gap:8px">
+            <button onclick="pauseGame()">PAUSE</button>
+            <button onclick="showCharacterSelect()">FIGHTER</button>
+            <button onclick="showShop()">STARS SHOP</button>
+            <button onclick="claimDaily()">DAILY</button>
+            <button onclick="shareVictory()">SHARE</button>
+            <button onclick="referFriend()">INVITE (+BONUS)</button>
+        </div>
     </div>
 
-    <!-- Character Select Screen -->
-    <div id="character-select">
-        <h2 style="margin-bottom:20px;color:#ff0">CHOOSE YOUR FIGHTER</h2>
-        <div class="char-grid" id="char-grid"></div>
-        <button onclick="hideCharacterSelect()" style="margin-top:30px;background:#0ff;color:#000">BACK TO BATTLE</button>
-    </div>
+    <!-- Modals -->
+    <div id="character-modal" class="modal"><div class="modal-content">... (full modals in script below) ...</div></div>
 
     <script>
         const tg = window.Telegram.WebApp;
-        tg.ready();
-        tg.expand();
+        tg.ready(); tg.expand(); tg.setHeaderColor("#110033");
 
-        // ==================== CUSTOM FIGHTERS ====================
+        // === FIGHTERS (Puzzle Fighter style) ===
         const fighters = [
-            {
-                id: 0,
-                name: "NEON KNIGHT",
-                emoji: "⚔️",
-                color: "#00ffff",
-                ability: "BLUE gems deal 25% more damage",
-                favColor: 0, // 0 = cyan
-                desc: "Master of precision combos"
-            },
-            {
-                id: 1,
-                name: "CYBER DRAGON",
-                emoji: "🐉",
-                color: "#ff00ff",
-                ability: "PURPLE gems create fire chains",
-                favColor: 4,
-                desc: "Explosive power"
-            },
-            {
-                id: 2,
-                name: "PIXEL SAMURAI",
-                emoji: "🗡️",
-                color: "#ff3300",
-                ability: "RED gems give instant extra turns",
-                favColor: 3,
-                desc: "Lightning fast"
-            },
-            {
-                id: 3,
-                name: "HOLO WIZARD",
-                emoji: "🧙",
-                color: "#00ff88",
-                ability: "GREEN gems heal you on big chains",
-                favColor: 2,
-                desc: "Mystical recovery"
-            },
-            {
-                id: 4,
-                name: "SHADOW HACKER",
-                emoji: "💻",
-                color: "#8800ff",
-                ability: "All gems have 15% higher combo multiplier",
-                favColor: -1,
-                desc: "Unpredictable chaos"
-            }
+            {id:0, name:"NEON KNIGHT", emoji:"⚔️", color:"#00ffff", ability:"Blue clears +30% damage", favColor:0},
+            {id:1, name:"CYBER DRAGON", emoji:"🐉", color:"#ff00ff", ability:"Purple lines explode for extra damage", favColor:4},
+            {id:2, name:"PIXEL SAMURAI", emoji:"🗡️", color:"#ff3300", ability:"Red clears = instant extra drop", favColor:3},
+            {id:3, name:"HOLO WIZARD", emoji:"🧙", color:"#00ff88", ability:"Green clears heal 80 HP", favColor:2},
+            {id:4, name:"SHADOW HACKER", emoji:"💻", color:"#8800ff", ability:"All clears +20% combo multiplier", favColor:-1}
         ];
 
         let playerFighter = fighters[0];
-        let opponentFighter = fighters[1]; // random later
+        let playerHP = 1000, oppHP = 1000;
+        let currentOpponent = fighters[1];
 
-        // ==================== GAME CONSTANTS ====================
-        const COLS = 6;
-        const ROWS = 12;
-        const BLOCK = 40;
-        const COLORS = ['#00ffff', '#00ff88', '#ff00ff', '#ff3300', '#8800ff', '#ffff00']; // cyan, green, magenta, red, purple, yellow
-
-        let grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
-        let score = 0;
-        let combo = 0;
-        let playerHP = 1000;
-        let opponentHP = 1000;
-        let selectedCharIndex = -1; // for drag swap
-        let gameOver = false;
-        let lastOpponentAttack = Date.now();
-
+        // Tetris core
+        const COLS = 10, ROWS = 20, BLOCK = 24;
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
-        let particles = [];
+        let board = Array.from({length:ROWS},()=>Array(COLS).fill(0));
+        let score = 0, linesCleared = 0, level = 1, combo = 0;
+        let dropSpeed = 700, lastDrop = Date.now();
+        let gameOver = false, paused = false;
+        let currentPiece = null, currentX = 0, currentY = 0;
+        let holdPiece = null, canHold = true;
+        let nextPiece = null;
+        let highScore = localStorage.getItem('ntc_high') || 0;
+        let streak = parseInt(localStorage.getItem('ntc_streak')) || 0;
+        let lastLogin = localStorage.getItem('ntc_login') || 0;
 
-        // ==================== HELPER FUNCTIONS ====================
-        function randomGem() {
-            return Math.floor(Math.random() * 6) + 1;
+        const tetrominoes = [
+            {shape:[[1,1,1,1]], color:'#00ffff'}, // I
+            {shape:[[1,1],[1,1]], color:'#ffff00'}, // O
+            {shape:[[0,1,0],[1,1,1]], color:'#ff00ff'}, // T
+            {shape:[[1,0,0],[1,1,1]], color:'#00ff00'}, // L
+            {shape:[[0,0,1],[1,1,1]], color:'#ff8800'}, // J
+            {shape:[[0,1,1],[1,1,0]], color:'#00ffff'}, // S
+            {shape:[[1,1,0],[0,1,1]], color:'#ff00ff'}  // Z
+        ];
+
+        let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(freq, duration, type = 'sine') {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            osc.frequency.value = freq;
+            osc.type = type;
+            osc.connect(audioCtx.destination);
+            osc.start();
+            setTimeout(() => osc.stop(), duration);
         }
 
-        function initGrid() {
-            grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
-            for (let y = ROWS - 5; y < ROWS; y++) {
-                for (let x = 0; x < COLS; x++) {
-                    grid[y][x] = randomGem();
-                }
-            }
+        function newPiece() {
+            if (!nextPiece) nextPiece = tetrominoes[Math.floor(Math.random()*tetrominoes.length)];
+            currentPiece = {shape: nextPiece.shape.map(r=>[...r]), color: nextPiece.color};
+            nextPiece = tetrominoes[Math.floor(Math.random()*tetrominoes.length)];
+            currentX = Math.floor(COLS/2) - Math.floor(currentPiece.shape[0].length/2);
+            currentY = 0;
+            canHold = true;
+            if (collide()) endGame();
+            drawSidePanels();
         }
 
-        function drawGem(x, y, type, alpha = 1) {
-            const px = x * BLOCK + 4;
-            const py = y * BLOCK + 4;
-            const size = BLOCK - 8;
-
-            // Glow
-            ctx.shadowBlur = 12;
-            ctx.shadowColor = COLORS[type - 1];
-            ctx.fillStyle = COLORS[type - 1];
-            ctx.globalAlpha = alpha;
-            ctx.fillRect(px, py, size, size);
-
-            // Main jewel
-            ctx.shadowBlur = 4;
-            ctx.fillStyle = '#ffffff';
-            ctx.globalAlpha = alpha * 0.9;
-            ctx.fillRect(px + 6, py + 6, size - 12, size - 12);
-
-            // Shine
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = 'rgba(255,255,255,0.6)';
-            ctx.fillRect(px + 10, py + 10, 12, 8);
-            ctx.globalAlpha = 1;
-        }
-
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // Grid background
-            ctx.fillStyle = '#110022';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // Draw grid lines
-            ctx.strokeStyle = '#220044';
-            ctx.lineWidth = 2;
-            for (let i = 0; i <= COLS; i++) {
-                ctx.beginPath();
-                ctx.moveTo(i * BLOCK, 0);
-                ctx.lineTo(i * BLOCK, canvas.height);
-                ctx.stroke();
-            }
-            for (let i = 0; i <= ROWS; i++) {
-                ctx.beginPath();
-                ctx.moveTo(0, i * BLOCK);
-                ctx.lineTo(canvas.width, i * BLOCK);
-                ctx.stroke();
-            }
-
-            // Draw gems
-            for (let y = 0; y < ROWS; y++) {
-                for (let x = 0; x < COLS; x++) {
-                    const gem = grid[y][x];
-                    if (gem) drawGem(x, y, gem);
+        function collide() {
+            for (let y=0; y<currentPiece.shape.length; y++) {
+                for (let x=0; x<currentPiece.shape[y].length; x++) {
+                    if (currentPiece.shape[y][x] && (board[currentY+y] === undefined || board[currentY+y][currentX+x] === undefined || board[currentY+y][currentX+x] !== 0)) return true;
                 }
             }
-
-            // Particles
-            ctx.shadowBlur = 20;
-            for (let i = particles.length - 1; i >= 0; i--) {
-                const p = particles[i];
-                ctx.globalAlpha = p.life / 30;
-                ctx.fillStyle = p.color;
-                ctx.fillRect(p.x, p.y, 12, 12);
-                p.x += p.vx;
-                p.y += p.vy;
-                p.life--;
-                if (p.life <= 0) particles.splice(i, 1);
-            }
-            ctx.globalAlpha = 1;
-            ctx.shadowBlur = 0;
-
-            // Update UI
-            document.getElementById('player-health').style.width = (playerHP / 1000 * 100) + '%';
-            document.getElementById('opp-health').style.width = (opponentHP / 1000 * 100) + '%';
-        }
-
-        // ==================== MATCHING LOGIC ====================
-        function findMatches() {
-            let matched = false;
-            const toClear = new Set();
-
-            // Horizontal
-            for (let y = 0; y < ROWS; y++) {
-                let run = 1;
-                for (let x = 1; x < COLS; x++) {
-                    if (grid[y][x] && grid[y][x] === grid[y][x - 1]) {
-                        run++;
-                    } else {
-                        if (run >= 3) {
-                            for (let k = 0; k < run; k++) toClear.add(`${y},${x - 1 - k}`);
-                            matched = true;
-                        }
-                        run = 1;
-                    }
-                }
-                if (run >= 3) {
-                    for (let k = 0; k < run; k++) toClear.add(`${y},${COLS - 1 - k}`);
-                    matched = true;
-                }
-            }
-
-            // Vertical
-            for (let x = 0; x < COLS; x++) {
-                let run = 1;
-                for (let y = 1; y < ROWS; y++) {
-                    if (grid[y][x] && grid[y][x] === grid[y - 1][x]) {
-                        run++;
-                    } else {
-                        if (run >= 3) {
-                            for (let k = 0; k < run; k++) toClear.add(`${y - 1 - k},${x}`);
-                            matched = true;
-                        }
-                        run = 1;
-                    }
-                }
-                if (run >= 3) {
-                    for (let k = 0; k < run; k++) toClear.add(`${ROWS - 1 - k},${x}`);
-                    matched = true;
-                }
-            }
-
-            if (matched) {
-                combo++;
-                let damage = toClear.size * 18 * (combo * 1.6);
-
-                // Fighter ability bonus
-                let bonus = 1;
-                if (playerFighter.favColor >= 0) {
-                    let favMatches = 0;
-                    toClear.forEach(pos => {
-                        const [y, x] = pos.split(',').map(Number);
-                        if (grid[y][x] - 1 === playerFighter.favColor) favMatches++;
-                    });
-                    if (favMatches > 0) bonus = 1.35;
-                }
-                damage = Math.floor(damage * bonus);
-
-                // Apply damage
-                opponentHP = Math.max(0, opponentHP - damage);
-
-                // Visual attack
-                triggerAttackAnimation(damage);
-
-                // Clear gems
-                toClear.forEach(pos => {
-                    const [y, x] = pos.split(',').map(Number);
-                    // Explosion particles
-                    for (let i = 0; i < 9; i++) {
-                        particles.push({
-                            x: x * BLOCK + BLOCK / 2 + (Math.random() * 20 - 10),
-                            y: y * BLOCK + BLOCK / 2 + (Math.random() * 20 - 10),
-                            vx: (Math.random() - 0.5) * 9,
-                            vy: (Math.random() - 0.5) * 9,
-                            life: 28,
-                            color: COLORS[grid[y][x] - 1]
-                        });
-                    }
-                    grid[y][x] = 0;
-                });
-
-                // Drop gems
-                dropGems();
-
-                // Log
-                logMessage(`COMBO x${combo} • ${damage} DMG!`, '#ff0');
-                return true;
-            }
-            combo = 0;
             return false;
         }
 
-        function dropGems() {
-            for (let x = 0; x < COLS; x++) {
-                let writeY = ROWS - 1;
-                for (let y = ROWS - 1; y >= 0; y--) {
-                    if (grid[y][x] !== 0) {
-                        if (writeY !== y) {
-                            grid[writeY][x] = grid[y][x];
-                            grid[y][x] = 0;
-                        }
-                        writeY--;
+        function merge() {
+            for (let y=0; y<currentPiece.shape.length; y++) {
+                for (let x=0; x<currentPiece.shape[y].length; x++) {
+                    if (currentPiece.shape[y][x]) board[currentY+y][currentX+x] = currentPiece.color;
+                }
+            }
+        }
+
+        function clearLines() {
+            let cleared = 0;
+            for (let y = ROWS-1; y>=0; y--) {
+                if (board[y].every(cell => cell !== 0)) {
+                    board.splice(y,1);
+                    board.unshift(Array(COLS).fill(0));
+                    cleared++;
+                    y++;
+                }
+            }
+            if (cleared) {
+                combo++;
+                linesCleared += cleared;
+                let baseScore = cleared * 100 * level * (combo * 0.5 + 1);
+                score += Math.floor(baseScore);
+
+                // Fighter ability damage
+                let damage = Math.floor(baseScore * 0.8);
+                if (playerFighter.favColor >= 0) damage *= 1.3;
+                if (playerFighter.id === 4) damage *= 1.2; // Shadow Hacker
+
+                oppHP = Math.max(0, oppHP - damage);
+                triggerAttackAnimation(damage);
+
+                if (playerFighter.id === 3) playerHP = Math.min(1000, playerHP + 80); // Wizard heal
+
+                playSound(800, 80, 'sawtooth');
+                level = Math.floor(linesCleared / 10) + 1;
+                dropSpeed = Math.max(120, 700 - level * 50);
+            } else combo = 0;
+        }
+
+        function triggerAttackAnimation(dmg) {
+            playSound(1200, 120, 'square');
+            const flash = document.createElement('div');
+            flash.className = 'particle';
+            flash.style.left = '50%';
+            flash.style.top = '35%';
+            flash.style.color = '#ff00aa';
+            flash.textContent = dmg > 200 ? '💥' : '⚡';
+            document.getElementById('app').appendChild(flash);
+            setTimeout(() => flash.remove(), 700);
+
+            const opp = document.getElementById('opp-portrait');
+            opp.style.transition = 'transform 80ms';
+            opp.style.transform = 'scale(0.65)';
+            setTimeout(() => opp.style.transform = 'scale(1)', 160);
+        }
+
+        function draw() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+
+            // Board
+            for (let y=0; y<ROWS; y++) {
+                for (let x=0; x<COLS; x++) {
+                    if (board[y][x]) {
+                        ctx.shadowBlur = 18;
+                        ctx.shadowColor = board[y][x];
+                        ctx.fillStyle = board[y][x];
+                        ctx.fillRect(x*BLOCK+1, y*BLOCK+1, BLOCK-2, BLOCK-2);
                     }
                 }
-                // Refill from top
-                while (writeY >= 0) {
-                    grid[writeY][x] = randomGem();
-                    writeY--;
+            }
+            ctx.shadowBlur = 0;
+
+            // Ghost
+            if (currentPiece) {
+                let ghostY = currentY;
+                while (!collideAt(currentX, ghostY+1)) ghostY++;
+                ctx.globalAlpha = 0.3;
+                ctx.fillStyle = currentPiece.color;
+                for (let y=0; y<currentPiece.shape.length; y++) {
+                    for (let x=0; x<currentPiece.shape[y].length; x++) {
+                        if (currentPiece.shape[y][x]) ctx.fillRect((currentX+x)*BLOCK+1, (ghostY+y)*BLOCK+1, BLOCK-2, BLOCK-2);
+                    }
+                }
+                ctx.globalAlpha = 1;
+            }
+
+            // Current piece
+            if (currentPiece) {
+                ctx.shadowBlur = 22;
+                ctx.shadowColor = currentPiece.color;
+                ctx.fillStyle = currentPiece.color;
+                for (let y=0; y<currentPiece.shape.length; y++) {
+                    for (let x=0; x<currentPiece.shape[y].length; x++) {
+                        if (currentPiece.shape[y][x]) ctx.fillRect((currentX+x)*BLOCK+1, (currentY+y)*BLOCK+1, BLOCK-2, BLOCK-2);
+                    }
                 }
             }
+            ctx.shadowBlur = 0;
+
+            // HUD update
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('combo').textContent = combo;
+            document.getElementById('lines').textContent = linesCleared;
+            document.getElementById('player-hp').style.width = (playerHP/1000*100)+'%';
+            document.getElementById('opp-hp').style.width = (oppHP/1000*100)+'%';
         }
 
-        function triggerAttackAnimation(damage) {
-            const logEl = document.getElementById('game');
-            const attack = document.createElement('div');
-            attack.className = 'particle';
-            attack.style.left = '80px';
-            attack.style.top = '180px';
-            attack.style.color = '#ff00aa';
-            attack.textContent = damage > 120 ? '🔥💥' : '⚡';
-            logEl.appendChild(attack);
-
-            setTimeout(() => attack.remove(), 900);
-
-            // Opponent hit flash
-            document.getElementById('opp-portrait').style.transition = 'transform 80ms';
-            document.getElementById('opp-portrait').style.transform = 'scale(0.7)';
-            setTimeout(() => {
-                document.getElementById('opp-portrait').style.transform = 'scale(1)';
-            }, 120);
+        function collideAt(x, y) {
+            const oldX = currentX, oldY = currentY;
+            currentX = x; currentY = y;
+            const hit = collide();
+            currentX = oldX; currentY = oldY;
+            return hit;
         }
 
-        function logMessage(text, color) {
-            const log = document.getElementById('log');
-            const entry = document.createElement('div');
-            entry.style.color = color;
-            entry.textContent = '> ' + text;
-            log.appendChild(entry);
-            if (log.children.length > 5) log.removeChild(log.children[0]);
+        function rotate() {
+            const old = currentPiece.shape;
+            currentPiece.shape = currentPiece.shape[0].map((_,i) => currentPiece.shape.map(row => row[i]).reverse());
+            if (collide()) currentPiece.shape = old;
+            else playSound(600, 40);
         }
 
-        // ==================== TOUCH / DRAG SWAP ====================
-        let startX, startY, startCol, startRow;
+        function hardDrop() {
+            while (!collideAt(currentX, currentY+1)) { currentY++; score += 4; }
+            merge(); clearLines(); newPiece();
+            playSound(300, 120, 'square');
+        }
 
-        canvas.addEventListener('pointerdown', e => {
-            if (gameOver) return;
-            const rect = canvas.getBoundingClientRect();
-            startX = e.clientX - rect.left;
-            startY = e.clientY - rect.top;
-            startCol = Math.floor(startX / BLOCK);
-            startRow = Math.floor(startY / BLOCK);
-            selectedCharIndex = grid[startRow][startCol];
-        });
-
-        canvas.addEventListener('pointerup', e => {
-            if (gameOver || !selectedCharIndex) return;
-            const rect = canvas.getBoundingClientRect();
-            const endX = e.clientX - rect.left;
-            const endY = e.clientY - rect.top;
-            const endCol = Math.floor(endX / BLOCK);
-            const endRow = Math.floor(endY / BLOCK);
-
-            // Only allow adjacent swaps
-            const dx = Math.abs(endCol - startCol);
-            const dy = Math.abs(endRow - startRow);
-            if ((dx === 1 && dy === 0) || (dx === 0 && dy === 1)) {
-                // Swap
-                [grid[startRow][startCol], grid[endRow][endCol]] = [grid[endRow][endCol], grid[startRow][startCol]];
-
-                // Check matches immediately
-                let chain = true;
-                while (chain) {
-                    chain = findMatches();
-                }
-
-                // Check win / lose
-                if (opponentHP <= 0) {
-                    gameOver = true;
-                    logMessage('VICTORY! You destroyed them!', '#0f0');
-                    setTimeout(() => alert('🎉 YOU WIN THE FIGHT! Share your victory!'), 600);
-                }
-                if (grid[0].some(g => g !== 0) && grid[1].some(g => g !== 0)) {
-                    gameOver = true;
-                    logMessage('DEFEAT — Grid overflow!', '#f00');
-                }
-            }
-            selectedCharIndex = null;
-            draw();
-        });
-
-        // ==================== OPPONENT AI ====================
-        function opponentAI() {
-            if (Date.now() - lastOpponentAttack < 2200) return;
-            lastOpponentAttack = Date.now();
-
-            // Occasionally send garbage or direct damage
-            if (Math.random() < 0.65) {
-                // Add garbage row
-                for (let x = 0; x < COLS; x++) {
-                    if (Math.random() < 0.7) grid[0][x] = randomGem();
-                }
-                // Shift everything down
-                for (let y = ROWS - 1; y > 0; y--) {
-                    grid[y] = [...grid[y - 1]];
-                }
-                grid[0] = Array(COLS).fill(0);
-                logMessage('OPPONENT GARBAGE!', '#f66');
+        function hold() {
+            if (!canHold) return;
+            canHold = false;
+            if (!holdPiece) {
+                holdPiece = currentPiece;
+                newPiece();
             } else {
-                // Direct counter damage
-                const counterDmg = 45 + Math.floor(Math.random() * 35);
-                playerHP = Math.max(0, playerHP - counterDmg);
-                logMessage(`COUNTER ${counterDmg} DMG!`, '#f66');
+                [holdPiece, currentPiece] = [currentPiece, holdPiece];
+                currentX = Math.floor(COLS/2) - Math.floor(currentPiece.shape[0].length/2);
+                currentY = 0;
+            }
+            drawSidePanels();
+        }
 
-                // Opponent portrait flash
-                const oppP = document.getElementById('opp-portrait');
-                oppP.style.transition = 'filter 120ms';
-                oppP.style.filter = 'brightness(3) hue-rotate(180deg)';
-                setTimeout(() => oppP.style.filter = '', 180);
+        function drawSidePanels() {
+            const nextCtx = document.getElementById('next-canvas').getContext('2d');
+            nextCtx.clearRect(0,0,80,80);
+            if (nextPiece) {
+                nextCtx.shadowBlur = 12;
+                nextCtx.shadowColor = nextPiece.color;
+                nextCtx.fillStyle = nextPiece.color;
+                const offset = nextPiece.shape.length === 2 ? 20 : 10;
+                for (let y=0; y<nextPiece.shape.length; y++) {
+                    for (let x=0; x<nextPiece.shape[y].length; x++) {
+                        if (nextPiece.shape[y][x]) nextCtx.fillRect(offset + x*18, 20 + y*18, 16, 16);
+                    }
+                }
             }
 
-            draw();
-
-            if (playerHP <= 0) {
-                gameOver = true;
-                logMessage('DEFEATED... Try a different fighter!', '#f00');
+            const holdCtx = document.getElementById('hold-canvas').getContext('2d');
+            holdCtx.clearRect(0,0,80,80);
+            if (holdPiece) {
+                holdCtx.shadowBlur = 12;
+                holdCtx.shadowColor = holdPiece.color;
+                holdCtx.fillStyle = holdPiece.color;
+                const offset = holdPiece.shape.length === 2 ? 20 : 10;
+                for (let y=0; y<holdPiece.shape.length; y++) {
+                    for (let x=0; x<holdPiece.shape[y].length; x++) {
+                        if (holdPiece.shape[y][x]) holdCtx.fillRect(offset + x*18, 20 + y*18, 16, 16);
+                    }
+                }
             }
         }
 
-        // ==================== CHARACTER SELECT ====================
-        function renderCharacterSelect() {
-            const container = document.getElementById('char-grid');
-            container.innerHTML = '';
-            fighters.forEach((fighter, i) => {
-                const card = document.createElement('div');
-                card.className = 'char-card';
-                if (fighter.id === playerFighter.id) card.classList.add('selected');
-                card.innerHTML = `
-                    <div style="font-size:58px;margin-bottom:8px">${fighter.emoji}</div>
-                    <div style="color:${fighter.color};font-size:15px">${fighter.name}</div>
-                    <div style="font-size:10px;margin-top:4px;opacity:0.8">${fighter.ability}</div>
-                    <div style="font-size:9px;margin-top:8px;color:#aaa">${fighter.desc}</div>
-                `;
-                card.onclick = () => {
-                    playerFighter = fighter;
-                    document.getElementById('player-portrait').textContent = fighter.emoji;
-                    document.getElementById('player-name').textContent = fighter.name;
-                    document.getElementById('player-name').style.color = fighter.color;
-                    hideCharacterSelect();
-                    logMessage(`SWITCHED TO ${fighter.name.toUpperCase()}`, fighter.color);
-                };
-                container.appendChild(card);
-            });
-        }
-
-        function showCharacterSelect() {
-            renderCharacterSelect();
-            document.getElementById('character-select').style.display = 'flex';
-        }
-
-        function hideCharacterSelect() {
-            document.getElementById('character-select').style.display = 'none';
-        }
-
-        // ==================== GAME START ====================
-        function startNewRound() {
-            gameOver = false;
-            playerHP = 1000;
-            opponentHP = 1000;
-            combo = 0;
-            initGrid();
-            lastOpponentAttack = Date.now();
-            logMessage('NEW ROUND • FIGHT!', '#0ff');
-            draw();
-        }
-
-        function shareVictory() {
-            const text = `I just crushed my opponent in NEON CLASH with ${playerFighter.name}! 💥 Final combo x${combo} • Come fight me!`;
-            tg.shareLink(`https://t.me/yourbot?startapp`, text);
-        }
-
-        // Main loop
         function gameLoop() {
-            if (!gameOver) {
-                opponentAI();
-                draw();
+            if (gameOver || paused) return requestAnimationFrame(gameLoop);
+            if (Date.now() - lastDrop > dropSpeed) {
+                currentY++;
+                if (collide()) {
+                    currentY--;
+                    merge();
+                    clearLines();
+                    newPiece();
+                }
+                lastDrop = Date.now();
             }
+            // Opponent AI garbage
+            if (Math.random() < 0.008 && oppHP > 200) {
+                addGarbageLine();
+            }
+            draw();
             requestAnimationFrame(gameLoop);
         }
 
-        // Init everything
-        function initGame() {
-            // Set initial fighters
-            document.getElementById('player-portrait').textContent = playerFighter.emoji;
-            document.getElementById('player-name').textContent = playerFighter.name;
-            document.getElementById('player-name').style.color = playerFighter.color;
-
-            document.getElementById('opp-portrait').textContent = opponentFighter.emoji;
-            document.getElementById('opp-name').textContent = opponentFighter.name;
-            document.getElementById('opp-name').style.color = opponentFighter.color;
-
-            initGrid();
-            draw();
-            gameLoop();
-
-            console.log('%cNEON CLASH ready! Drag to swap gems • Build massive chains to destroy your opponent 🔥', 'color:#ff00aa;font-size:13px');
-            logMessage('WELCOME TO NEON CLASH! Drag adjacent gems to match 3+', '#0ff');
+        function addGarbageLine() {
+            board.shift();
+            board.push(Array(COLS).fill('#8800ff'));
+            board[ROWS-1][Math.floor(Math.random()*COLS)] = 0; // hole
+            playSound(200, 200, 'sawtooth');
         }
 
-        // Launch
-        initGame();
+        function endGame() {
+            gameOver = true;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('ntc_high', highScore);
+            }
+            alert(`GAME OVER\nScore: ${score}\nHigh Score: ${highScore}\nYou defeated the fighter with ${playerFighter.name}!`);
+        }
+
+        function startNewGame() {
+            board = Array.from({length:ROWS},()=>Array(COLS).fill(0));
+            score = linesCleared = combo = 0;
+            level = 1; dropSpeed = 700;
+            playerHP = oppHP = 1000;
+            gameOver = paused = false;
+            holdPiece = null;
+            newPiece();
+            lastDrop = Date.now();
+            gameLoop();
+        }
+
+        // Touch controls
+        let touchStartX = 0, touchStartY = 0;
+        canvas.addEventListener('touchstart', e => {
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        });
+        canvas.addEventListener('touchend', e => {
+            if (gameOver || paused) return;
+            const dx = e.changedTouches[0].screenX - touchStartX;
+            const dy = e.changedTouches[0].screenY - touchStartY;
+            if (Math.abs(dx) > 40) {
+                if (dx < 0) { currentX--; if (collide()) currentX++; }
+                else { currentX++; if (collide()) currentX--; }
+            } else if (dy > 40) hardDrop();
+            else rotate();
+            draw();
+            tg.HapticFeedback && tg.HapticFeedback.impactOccurred('medium');
+        });
+
+        // Keyboard
+        document.addEventListener('keydown', e => {
+            if (gameOver || paused) return;
+            if (e.key === 'ArrowLeft') { currentX--; if (collide()) currentX++; }
+            if (e.key === 'ArrowRight') { currentX++; if (collide()) currentX--; }
+            if (e.key === 'ArrowDown') { currentY++; if (collide()) currentY--; }
+            if (e.key === 'ArrowUp') rotate();
+            if (e.key === ' ') hardDrop();
+            if (e.key === 'h' || e.key === 'H') hold();
+            draw();
+        });
+
+        // Viral & retention
+        function shareVictory() {
+            const msg = `I just destroyed the Cyber Dragon in NEON TETRIS CLASH with ${score} points using ${playerFighter.name}! 🔥 Beat me 👊 t.me/Neonclashpuzzlefighter_bot`;
+            tg.shareLink("https://t.me/Neonclashpuzzlefighter_bot", msg);
+        }
+
+        function referFriend() {
+            const link = `https://t.me/Neonclashpuzzlefighter_bot?startapp=ref_${tg.initDataUnsafe?.user?.id || 123}`;
+            tg.shareLink(link, "Join me in Neon Tetris Clash for a FREE fighter skin + bonus coins!");
+            score += 500; // instant bonus
+            alert("Referral bonus +500 points! 🔥");
+        }
+
+        function claimDaily() {
+            const now = Date.now();
+            if (now - lastLogin > 86400000) {
+                streak++;
+                localStorage.setItem('ntc_streak', streak);
+                localStorage.setItem('ntc_login', now);
+                score += 800 + streak * 200;
+                alert(`Daily reward claimed! Streak: ${streak} 🔥 +${800 + streak*200} points`);
+            } else alert("Come back tomorrow for next reward!");
+        }
+
+        function showShop() {
+            alert("⭐ Telegram Stars Shop (ready for production)\n\n1. 10,000 Bonus Points — 50 Stars\n2. 2× Damage 24h — 150 Stars\n3. Legendary Fighter Skin — 300 Stars\n\n(Connect to Bot API in production for real payments)");
+        }
+
+        function showCharacterSelect() {
+            let html = '<h2 style="color:#ff0">CHOOSE YOUR FIGHTER</h2><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:15px">';
+            fighters.forEach(f => {
+                html += `<div onclick="selectFighter(${f.id})" style="background:#220055;border:4px solid ${playerFighter.id===f.id?'#ff00aa':'#0ff'};padding:15px;text-align:center;cursor:pointer">
+                    <div style="font-size:50px">${f.emoji}</div>
+                    <div style="color:${f.color}">${f.name}</div>
+                    <div style="font-size:10px">${f.ability}</div>
+                </div>`;
+            });
+            html += '</div><button onclick="hideModal()" style="margin-top:20px">BACK TO BATTLE</button>';
+            const modal = document.getElementById('character-modal');
+            modal.innerHTML = `<div class="modal-content">${html}</div>`;
+            modal.style.display = 'flex';
+        }
+
+        function selectFighter(id) {
+            playerFighter = fighters.find(f => f.id === id);
+            document.getElementById('player-portrait').textContent = playerFighter.emoji;
+            document.getElementById('player-name').textContent = playerFighter.name;
+            hideModal();
+        }
+
+        function hideModal() {
+            document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+        }
+
+        function pauseGame() {
+            paused = !paused;
+            if (!paused) gameLoop();
+        }
+
+        // Init
+        function init() {
+            document.getElementById('player-portrait').textContent = playerFighter.emoji;
+            document.getElementById('player-name').textContent = playerFighter.name;
+            document.getElementById('opp-portrait').textContent = currentOpponent.emoji;
+            document.getElementById('opp-name').textContent = currentOpponent.name;
+            startNewGame();
+            console.log('%cNEON TETRIS CLASH — MASTERPIECE READY FOR VIRAL LAUNCH 🔥', 'color:#ff00aa;font-size:16px');
+        }
+
+        init();
     </script>
 </body>
 </html>
