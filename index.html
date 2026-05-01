@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON CLASH • Puzzle Fighter</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        body {
+            margin: 0;
+            background: #0a001f;
+            color: #0ff;
+            font-family: 'Press Start 2P', sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        #game {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            max-width: 500px;
+            margin: 0 auto;
+            background: linear-gradient(#0a001f, #1a0033);
+        }
+        #header {
+            background: #110033;
+            padding: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            border-bottom: 3px solid #0ff;
+        }
+        .fighter {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .portrait {
+            font-size: 42px;
+            filter: drop-shadow(0 0 8px currentColor);
+        }
+        .health-bar {
+            width: 110px;
+            height: 14px;
+            background: #000;
+            border: 2px solid #0ff;
+            position: relative;
+        }
+        .health {
+            height: 100%;
+            background: linear-gradient(#0f0, #0ff);
+            transition: width 0.3s;
+        }
+        canvas {
+            background: #110022;
+            image-rendering: pixelated;
+            flex: 1;
+            width: 100%;
+        }
+        #controls {
+            background: #110033;
+            padding: 12px;
+            display: flex;
+            justify-content: space-around;
+            gap: 10px;
+        }
+        button {
+            background: #ff00aa;
+            color: #fff;
+            border: none;
+            padding: 12px 20px;
+            font-family: inherit;
+            font-size: 13px;
+            cursor: pointer;
+            box-shadow: 0 0 10px #f0f;
+        }
+        #character-select {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(10, 0, 31, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 20px;
+        }
+        .char-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            width: 100%;
+            max-width: 420px;
+        }
+        .char-card {
+            background: #220055;
+            border: 4px solid #0ff;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .char-card:hover, .char-card.selected {
+            border-color: #ff00aa;
+            transform: scale(1.08);
+        }
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            font-size: 24px;
+            animation: attackAnim 800ms forwards;
+        }
+        @keyframes attackAnim {
+            0% { transform: translate(0, 0); opacity: 1; }
+            100% { transform: translate(120px, -40px); opacity: 0; }
+        }
+        .log {
+            position: absolute;
+            bottom: 80px;
+            left: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.7);
+            color: #ff0;
+            padding: 6px;
+            font-size: 11px;
+            max-height: 80px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game">
+        <!-- Header with fighters -->
+        <div id="header">
+            <!-- Player -->
+            <div class="fighter" style="color:#0ff">
+                <div class="portrait" id="player-portrait">⚔️</div>
+                <div>
+                    <div id="player-name" style="font-size:14px">NEON KNIGHT</div>
+                    <div class="health-bar"><div class="health" id="player-health" style="width:100%"></div></div>
+                </div>
+            </div>
+
+            <div style="text-align:center">
+                <div style="font-size:18px;color:#ff0">VS</div>
+                <div id="round" style="font-size:10px">ROUND 1</div>
+            </div>
+
+            <!-- Opponent -->
+            <div class="fighter" style="color:#f0f">
+                <div>
+                    <div id="opp-name" style="font-size:14px;text-align:right">CYBER DRAGON</div>
+                    <div class="health-bar"><div class="health" id="opp-health" style="width:100%"></div></div>
+                </div>
+                <div class="portrait" id="opp-portrait">🐉</div>
+            </div>
+        </div>
+
+        <canvas id="canvas" width="360" height="480"></canvas>
+
+        <div id="controls">
+            <button onclick="showCharacterSelect()">CHANGE FIGHTER</button>
+            <button onclick="startNewRound()">NEW ROUND</button>
+            <button onclick="shareVictory()">SHARE FIGHT</button>
+        </div>
+
+        <!-- Log -->
+        <div class="log" id="log"></div>
+    </div>
+
+    <!-- Character Select Screen -->
+    <div id="character-select">
+        <h2 style="margin-bottom:20px;color:#ff0">CHOOSE YOUR FIGHTER</h2>
+        <div class="char-grid" id="char-grid"></div>
+        <button onclick="hideCharacterSelect()" style="margin-top:30px;background:#0ff;color:#000">BACK TO BATTLE</button>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        // ==================== CUSTOM FIGHTERS ====================
+        const fighters = [
+            {
+                id: 0,
+                name: "NEON KNIGHT",
+                emoji: "⚔️",
+                color: "#00ffff",
+                ability: "BLUE gems deal 25% more damage",
+                favColor: 0, // 0 = cyan
+                desc: "Master of precision combos"
+            },
+            {
+                id: 1,
+                name: "CYBER DRAGON",
+                emoji: "🐉",
+                color: "#ff00ff",
+                ability: "PURPLE gems create fire chains",
+                favColor: 4,
+                desc: "Explosive power"
+            },
+            {
+                id: 2,
+                name: "PIXEL SAMURAI",
+                emoji: "🗡️",
+                color: "#ff3300",
+                ability: "RED gems give instant extra turns",
+                favColor: 3,
+                desc: "Lightning fast"
+            },
+            {
+                id: 3,
+                name: "HOLO WIZARD",
+                emoji: "🧙",
+                color: "#00ff88",
+                ability: "GREEN gems heal you on big chains",
+                favColor: 2,
+                desc: "Mystical recovery"
+            },
+            {
+                id: 4,
+                name: "SHADOW HACKER",
+                emoji: "💻",
+                color: "#8800ff",
+                ability: "All gems have 15% higher combo multiplier",
+                favColor: -1,
+                desc: "Unpredictable chaos"
+            }
+        ];
+
+        let playerFighter = fighters[0];
+        let opponentFighter = fighters[1]; // random later
+
+        // ==================== GAME CONSTANTS ====================
+        const COLS = 6;
+        const ROWS = 12;
+        const BLOCK = 40;
+        const COLORS = ['#00ffff', '#00ff88', '#ff00ff', '#ff3300', '#8800ff', '#ffff00']; // cyan, green, magenta, red, purple, yellow
+
+        let grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+        let score = 0;
+        let combo = 0;
+        let playerHP = 1000;
+        let opponentHP = 1000;
+        let selectedCharIndex = -1; // for drag swap
+        let gameOver = false;
+        let lastOpponentAttack = Date.now();
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        // ==================== HELPER FUNCTIONS ====================
+        function randomGem() {
+            return Math.floor(Math.random() * 6) + 1;
+        }
+
+        function initGrid() {
+            grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+            for (let y = ROWS - 5; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    grid[y][x] = randomGem();
+                }
+            }
+        }
+
+        function drawGem(x, y, type, alpha = 1) {
+            const px = x * BLOCK + 4;
+            const py = y * BLOCK + 4;
+            const size = BLOCK - 8;
+
+            // Glow
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = COLORS[type - 1];
+            ctx.fillStyle = COLORS[type - 1];
+            ctx.globalAlpha = alpha;
+            ctx.fillRect(px, py, size, size);
+
+            // Main jewel
+            ctx.shadowBlur = 4;
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = alpha * 0.9;
+            ctx.fillRect(px + 6, py + 6, size - 12, size - 12);
+
+            // Shine
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.fillRect(px + 10, py + 10, 12, 8);
+            ctx.globalAlpha = 1;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Grid background
+            ctx.fillStyle = '#110022';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw grid lines
+            ctx.strokeStyle = '#220044';
+            ctx.lineWidth = 2;
+            for (let i = 0; i <= COLS; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * BLOCK, 0);
+                ctx.lineTo(i * BLOCK, canvas.height);
+                ctx.stroke();
+            }
+            for (let i = 0; i <= ROWS; i++) {
+                ctx.beginPath();
+                ctx.moveTo(0, i * BLOCK);
+                ctx.lineTo(canvas.width, i * BLOCK);
+                ctx.stroke();
+            }
+
+            // Draw gems
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    const gem = grid[y][x];
+                    if (gem) drawGem(x, y, gem);
+                }
+            }
+
+            // Particles
+            ctx.shadowBlur = 20;
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                ctx.globalAlpha = p.life / 30;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 12, 12);
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+
+            // Update UI
+            document.getElementById('player-health').style.width = (playerHP / 1000 * 100) + '%';
+            document.getElementById('opp-health').style.width = (opponentHP / 1000 * 100) + '%';
+        }
+
+        // ==================== MATCHING LOGIC ====================
+        function findMatches() {
+            let matched = false;
+            const toClear = new Set();
+
+            // Horizontal
+            for (let y = 0; y < ROWS; y++) {
+                let run = 1;
+                for (let x = 1; x < COLS; x++) {
+                    if (grid[y][x] && grid[y][x] === grid[y][x - 1]) {
+                        run++;
+                    } else {
+                        if (run >= 3) {
+                            for (let k = 0; k < run; k++) toClear.add(`${y},${x - 1 - k}`);
+                            matched = true;
+                        }
+                        run = 1;
+                    }
+                }
+                if (run >= 3) {
+                    for (let k = 0; k < run; k++) toClear.add(`${y},${COLS - 1 - k}`);
+                    matched = true;
+                }
+            }
+
+            // Vertical
+            for (let x = 0; x < COLS; x++) {
+                let run = 1;
+                for (let y = 1; y < ROWS; y++) {
+                    if (grid[y][x] && grid[y][x] === grid[y - 1][x]) {
+                        run++;
+                    } else {
+                        if (run >= 3) {
+                            for (let k = 0; k < run; k++) toClear.add(`${y - 1 - k},${x}`);
+                            matched = true;
+                        }
+                        run = 1;
+                    }
+                }
+                if (run >= 3) {
+                    for (let k = 0; k < run; k++) toClear.add(`${ROWS - 1 - k},${x}`);
+                    matched = true;
+                }
+            }
+
+            if (matched) {
+                combo++;
+                let damage = toClear.size * 18 * (combo * 1.6);
+
+                // Fighter ability bonus
+                let bonus = 1;
+                if (playerFighter.favColor >= 0) {
+                    let favMatches = 0;
+                    toClear.forEach(pos => {
+                        const [y, x] = pos.split(',').map(Number);
+                        if (grid[y][x] - 1 === playerFighter.favColor) favMatches++;
+                    });
+                    if (favMatches > 0) bonus = 1.35;
+                }
+                damage = Math.floor(damage * bonus);
+
+                // Apply damage
+                opponentHP = Math.max(0, opponentHP - damage);
+
+                // Visual attack
+                triggerAttackAnimation(damage);
+
+                // Clear gems
+                toClear.forEach(pos => {
+                    const [y, x] = pos.split(',').map(Number);
+                    // Explosion particles
+                    for (let i = 0; i < 9; i++) {
+                        particles.push({
+                            x: x * BLOCK + BLOCK / 2 + (Math.random() * 20 - 10),
+                            y: y * BLOCK + BLOCK / 2 + (Math.random() * 20 - 10),
+                            vx: (Math.random() - 0.5) * 9,
+                            vy: (Math.random() - 0.5) * 9,
+                            life: 28,
+                            color: COLORS[grid[y][x] - 1]
+                        });
+                    }
+                    grid[y][x] = 0;
+                });
+
+                // Drop gems
+                dropGems();
+
+                // Log
+                logMessage(`COMBO x${combo} • ${damage} DMG!`, '#ff0');
+                return true;
+            }
+            combo = 0;
+            return false;
+        }
+
+        function dropGems() {
+            for (let x = 0; x < COLS; x++) {
+                let writeY = ROWS - 1;
+                for (let y = ROWS - 1; y >= 0; y--) {
+                    if (grid[y][x] !== 0) {
+                        if (writeY !== y) {
+                            grid[writeY][x] = grid[y][x];
+                            grid[y][x] = 0;
+                        }
+                        writeY--;
+                    }
+                }
+                // Refill from top
+                while (writeY >= 0) {
+                    grid[writeY][x] = randomGem();
+                    writeY--;
+                }
+            }
+        }
+
+        function triggerAttackAnimation(damage) {
+            const logEl = document.getElementById('game');
+            const attack = document.createElement('div');
+            attack.className = 'particle';
+            attack.style.left = '80px';
+            attack.style.top = '180px';
+            attack.style.color = '#ff00aa';
+            attack.textContent = damage > 120 ? '🔥💥' : '⚡';
+            logEl.appendChild(attack);
+
+            setTimeout(() => attack.remove(), 900);
+
+            // Opponent hit flash
+            document.getElementById('opp-portrait').style.transition = 'transform 80ms';
+            document.getElementById('opp-portrait').style.transform = 'scale(0.7)';
+            setTimeout(() => {
+                document.getElementById('opp-portrait').style.transform = 'scale(1)';
+            }, 120);
+        }
+
+        function logMessage(text, color) {
+            const log = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.style.color = color;
+            entry.textContent = '> ' + text;
+            log.appendChild(entry);
+            if (log.children.length > 5) log.removeChild(log.children[0]);
+        }
+
+        // ==================== TOUCH / DRAG SWAP ====================
+        let startX, startY, startCol, startRow;
+
+        canvas.addEventListener('pointerdown', e => {
+            if (gameOver) return;
+            const rect = canvas.getBoundingClientRect();
+            startX = e.clientX - rect.left;
+            startY = e.clientY - rect.top;
+            startCol = Math.floor(startX / BLOCK);
+            startRow = Math.floor(startY / BLOCK);
+            selectedCharIndex = grid[startRow][startCol];
+        });
+
+        canvas.addEventListener('pointerup', e => {
+            if (gameOver || !selectedCharIndex) return;
+            const rect = canvas.getBoundingClientRect();
+            const endX = e.clientX - rect.left;
+            const endY = e.clientY - rect.top;
+            const endCol = Math.floor(endX / BLOCK);
+            const endRow = Math.floor(endY / BLOCK);
+
+            // Only allow adjacent swaps
+            const dx = Math.abs(endCol - startCol);
+            const dy = Math.abs(endRow - startRow);
+            if ((dx === 1 && dy === 0) || (dx === 0 && dy === 1)) {
+                // Swap
+                [grid[startRow][startCol], grid[endRow][endCol]] = [grid[endRow][endCol], grid[startRow][startCol]];
+
+                // Check matches immediately
+                let chain = true;
+                while (chain) {
+                    chain = findMatches();
+                }
+
+                // Check win / lose
+                if (opponentHP <= 0) {
+                    gameOver = true;
+                    logMessage('VICTORY! You destroyed them!', '#0f0');
+                    setTimeout(() => alert('🎉 YOU WIN THE FIGHT! Share your victory!'), 600);
+                }
+                if (grid[0].some(g => g !== 0) && grid[1].some(g => g !== 0)) {
+                    gameOver = true;
+                    logMessage('DEFEAT — Grid overflow!', '#f00');
+                }
+            }
+            selectedCharIndex = null;
+            draw();
+        });
+
+        // ==================== OPPONENT AI ====================
+        function opponentAI() {
+            if (Date.now() - lastOpponentAttack < 2200) return;
+            lastOpponentAttack = Date.now();
+
+            // Occasionally send garbage or direct damage
+            if (Math.random() < 0.65) {
+                // Add garbage row
+                for (let x = 0; x < COLS; x++) {
+                    if (Math.random() < 0.7) grid[0][x] = randomGem();
+                }
+                // Shift everything down
+                for (let y = ROWS - 1; y > 0; y--) {
+                    grid[y] = [...grid[y - 1]];
+                }
+                grid[0] = Array(COLS).fill(0);
+                logMessage('OPPONENT GARBAGE!', '#f66');
+            } else {
+                // Direct counter damage
+                const counterDmg = 45 + Math.floor(Math.random() * 35);
+                playerHP = Math.max(0, playerHP - counterDmg);
+                logMessage(`COUNTER ${counterDmg} DMG!`, '#f66');
+
+                // Opponent portrait flash
+                const oppP = document.getElementById('opp-portrait');
+                oppP.style.transition = 'filter 120ms';
+                oppP.style.filter = 'brightness(3) hue-rotate(180deg)';
+                setTimeout(() => oppP.style.filter = '', 180);
+            }
+
+            draw();
+
+            if (playerHP <= 0) {
+                gameOver = true;
+                logMessage('DEFEATED... Try a different fighter!', '#f00');
+            }
+        }
+
+        // ==================== CHARACTER SELECT ====================
+        function renderCharacterSelect() {
+            const container = document.getElementById('char-grid');
+            container.innerHTML = '';
+            fighters.forEach((fighter, i) => {
+                const card = document.createElement('div');
+                card.className = 'char-card';
+                if (fighter.id === playerFighter.id) card.classList.add('selected');
+                card.innerHTML = `
+                    <div style="font-size:58px;margin-bottom:8px">${fighter.emoji}</div>
+                    <div style="color:${fighter.color};font-size:15px">${fighter.name}</div>
+                    <div style="font-size:10px;margin-top:4px;opacity:0.8">${fighter.ability}</div>
+                    <div style="font-size:9px;margin-top:8px;color:#aaa">${fighter.desc}</div>
+                `;
+                card.onclick = () => {
+                    playerFighter = fighter;
+                    document.getElementById('player-portrait').textContent = fighter.emoji;
+                    document.getElementById('player-name').textContent = fighter.name;
+                    document.getElementById('player-name').style.color = fighter.color;
+                    hideCharacterSelect();
+                    logMessage(`SWITCHED TO ${fighter.name.toUpperCase()}`, fighter.color);
+                };
+                container.appendChild(card);
+            });
+        }
+
+        function showCharacterSelect() {
+            renderCharacterSelect();
+            document.getElementById('character-select').style.display = 'flex';
+        }
+
+        function hideCharacterSelect() {
+            document.getElementById('character-select').style.display = 'none';
+        }
+
+        // ==================== GAME START ====================
+        function startNewRound() {
+            gameOver = false;
+            playerHP = 1000;
+            opponentHP = 1000;
+            combo = 0;
+            initGrid();
+            lastOpponentAttack = Date.now();
+            logMessage('NEW ROUND • FIGHT!', '#0ff');
+            draw();
+        }
+
+        function shareVictory() {
+            const text = `I just crushed my opponent in NEON CLASH with ${playerFighter.name}! 💥 Final combo x${combo} • Come fight me!`;
+            tg.shareLink(`https://t.me/yourbot?startapp`, text);
+        }
+
+        // Main loop
+        function gameLoop() {
+            if (!gameOver) {
+                opponentAI();
+                draw();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Init everything
+        function initGame() {
+            // Set initial fighters
+            document.getElementById('player-portrait').textContent = playerFighter.emoji;
+            document.getElementById('player-name').textContent = playerFighter.name;
+            document.getElementById('player-name').style.color = playerFighter.color;
+
+            document.getElementById('opp-portrait').textContent = opponentFighter.emoji;
+            document.getElementById('opp-name').textContent = opponentFighter.name;
+            document.getElementById('opp-name').style.color = opponentFighter.color;
+
+            initGrid();
+            draw();
+            gameLoop();
+
+            console.log('%cNEON CLASH ready! Drag to swap gems • Build massive chains to destroy your opponent 🔥', 'color:#ff00aa;font-size:13px');
+            logMessage('WELCOME TO NEON CLASH! Drag adjacent gems to match 3+', '#0ff');
+        }
+
+        // Launch
+        initGame();
+    </script>
+</body>
+</html>
